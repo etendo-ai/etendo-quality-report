@@ -227,6 +227,8 @@ class ReportTest(unittest.TestCase):
         unanalyzed = [s for s in series if s['metric'] == 'etendo.quality.unanalyzed_modules']
         self.assertEqual(unanalyzed[0]['points'][0]['value'], 1.0)
         self.assertTrue(all(s['type'] == collect.GAUGE and 'product:etendo' in s['tags'] for s in series))
+        self.assertEqual(collect.counts(report), '8 módulos/ramas: 7 medidos, 1 sin medir, '
+                         '0 con código sin analizar, 0 con el quality gate en rojo')
         board = collect.dashboard(report)
         self.assertEqual(board['title'], collect.DASHBOARD_TITLE)
         self.assertIn('com.y', board['widgets'][-1]['definition']['content'])

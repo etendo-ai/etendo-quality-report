@@ -57,7 +57,7 @@ Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
 ```sh
 export SONAR_HOST_URL=https://sonar1.etendo.cloud SONAR_TOKEN=... GITHUB_TOKEN=...
-python3 collect.py --dry-run                  # recolecta e imprime, sin tocar Datadog
+python3 collect.py --dry-run --verbose        # recolecta e imprime todas las cifras, sin tocar Datadog
 DD_API_KEY=... python3 collect.py             # envía las métricas
 DD_API_KEY=... DD_APP_KEY=... python3 collect.py --dashboard --monitors   # y además el dashboard y los monitores
 python3 -m unittest -v test_collect
@@ -73,4 +73,6 @@ El workflow `.github/workflows/quality-report.yml` corre todos los días a las 0
 - `DD_API_KEY`: para enviar las métricas.
 - `DD_APP_KEY` (opcional, con `dashboards_write` y `monitors_write`): si no está, se envían las métricas pero no se actualizan el dashboard ni los monitores.
 
-Variables opcionales: `DD_SITE` (por defecto `datadoghq.eu`) y `DD_NOTIFY` (a quién avisan los monitores, por ejemplo `@slack-canal`). El `report.json` de cada corrida queda como artefacto durante 30 días.
+Variables opcionales: `DD_SITE` (por defecto `datadoghq.eu`) y `DD_NOTIFY` (a quién avisan los monitores, por ejemplo `@slack-canal`).
+
+El repo es público para que le lleguen los secretos de la org (en el plan Free no llegan a los repos privados). Por eso el log del workflow muestra solo conteos y no se sube `report.json` como artefacto: las cifras por módulo quedan solo en Datadog. Para verlas en local, `python3 collect.py --dry-run --verbose`.

@@ -51,11 +51,3 @@ jobs:
             echo "::warning::DD_APP_KEY no está configurado: se envían las métricas, pero no se actualizan el dashboard ni los monitores"
           fi
           python collect.py --out report.json "${flags[@]}"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: quality-report
-          path: report.json
-          if-no-files-found: ignore
-          retention-days: 30

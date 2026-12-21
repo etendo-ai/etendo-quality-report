@@ -491,12 +491,22 @@ def summary(report):
     return '\n'.join(lines)
 
 
+def counts(report):
+    modules = report['modules']
+    analyzed = sum(1 for e in modules if e['analyzed'])
+    stale = sum(1 for e in modules if is_stale(e))
+    failed = sum(1 for e in modules if e['analyzed'] and e['measures'].get('quality_gate_failed'))
+    return (f'{len(modules)} módulos/ramas: {analyzed} medidos, {len(modules) - analyzed} sin medir, '
+            f'{stale} con código sin analizar, {failed} con el quality gate en rojo')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', default='report.json', help='Where to write the collected report')
     parser.add_argument('--dry-run', action='store_true', help='Collect and print, do not send to Datadog')
     parser.add_argument('--dashboard', action='store_true', help='Also create or update the Datadog dashboard')
     parser.add_argument('--monitors', action='store_true', help='Also create or update the Datadog monitors')
+    parser.add_argument('--verbose', action='store_true', help='Print the figures of every module (keep it out of public logs)')
     args = parser.parse_args(argv)
 
     env = os.environ
@@ -511,7 +521,7 @@ def main(argv=None):
     report = collect(GitHub(env['GITHUB_TOKEN']), Sonar(env['SONAR_HOST_URL'], env['SONAR_TOKEN']))
     with open(args.out, 'w') as file:
         json.dump(report, file, indent=2, ensure_ascii=False)
-    print(summary(report))
+    print(summary(report) if args.verbose else counts(report))
 
     series = to_series(report, int(time.time()))
     if args.dry_run:
