@@ -1,0 +1,75 @@
+# Etendo quality report
+
+Recolecta todos los días, desde Sonar (sonar1), la cobertura y el coeficiente de calidad (CQ) de:
+
+- **Etendo Go**, **Schema Forge** y **Schema Forge Core**, en `develop` y en `main`.
+- **Los módulos extra de Go**: los que lista `jenkinsExtraModules.txt` en `etendo-ai/com.etendoerp.go@main`, cada uno en la rama que fija `jenkinsExtraModulesBranches.txt`.
+
+La clave de Sonar de cada repo sale de su `sonar-project.properties` (por la API de GitHub, sin clonar). Publica las métricas y el dashboard «Etendo — Calidad de código (Sonar)» en Datadog.
+
+Reemplaza a `koodu_software/sonar-coverage` (xlsx en Drive) para Go y Schema Forge.
+
+## Coeficiente de calidad
+
+Por módulo, de 0 a 100:
+
+| Componente | Peso | Cálculo |
+|---|---|---|
+| Críticos | 30% | `1 / (1 + blockers×10 + críticos×5)` |
+| Seguridad | 30% | `1 / (1 + hotspots×3)` |
+| Cobertura | 20% | `cobertura / 100` |
+| No críticos | 15% | `1 / (1 + (majors×2 + minors + infos×0.3) / kLOC)` |
+| Duplicación | 5% | `max(0, 1 − duplicación% / 3)` |
+
+El CQ del sistema es la media geométrica de los CQ de cada módulo, ponderada por kLOC. Se calcula para tres alcances (`scope`):
+- `core`: Go, Schema Forge y Schema Forge Core en `develop`.
+- `extra_modules`: los módulos extra de Go.
+- `all`: los dos anteriores juntos.
+
+La cobertura del sistema es la cobertura ponderada por líneas a cubrir.
+
+## Métricas en Datadog
+
+Todas llevan las etiquetas `product:etendo` y `source:sonar`.
+
+- `etendo.quality.module.*`, con las etiquetas `module`, `group` (`core` o `extra_module`) y `branch`:
+  - las métricas de Sonar: `coverage`, `lines_to_cover`, `ncloc`, `*_violations`, `security_hotspots`, `duplicated_lines_density`;
+  - `cq` y sus componentes `cq_criticals`, `cq_security`, `cq_coverage`, `cq_non_critical` y `cq_duplication`;
+  - código nuevo (el período que define Sonar para cada proyecto): `new_coverage`, `new_violations` y `new_lines_to_cover`;
+  - `quality_gate_failed`: 1 si el quality gate está en rojo;
+  - `analysis_age_days`: días desde el último análisis de la rama;
+  - `unanalyzed_commit_days`: cuánto más nuevo que el último análisis es el último commit con código. Se calcula comparando en GitHub la revisión analizada con la rama e ignora los cambios que son solo de CI (`.github/`, `.githooks/`, `Jenkinsfile`, `jenkinsExtraModules*.txt`, `*.md`). Si la revisión analizada no existe en el repo, usa el último commit de la rama;
+  - `analyzed`: 1 si el módulo tiene análisis en Sonar, 0 si no.
+- `etendo.quality.system.{cq,coverage,ncloc,modules}`, con la etiqueta `scope`.
+- `etendo.quality.unanalyzed_modules`, `etendo.quality.quality_gate_failed_modules` y `etendo.quality.stale_modules` (con código sin analizar hace más de 2 días).
+
+## Monitores en Datadog
+
+`--monitors` crea o actualiza tres monitores, todos con la etiqueta `managed-by:etendo-quality-report`:
+
+- **[Calidad] CQ de un módulo cayó más de 5 puntos**: compara con el día anterior, por módulo y rama.
+- **[Calidad] Commits sin analizar en Sonar**: el último commit con código es más de 2 días más nuevo que el último análisis. Significa que el pipeline del módulo no analiza o que sube a otro Sonar.
+- **[Calidad] El reporte de calidad dejó de publicar**: el job no publicó en 48 h o no midió ningún módulo.
+
+`DD_NOTIFY` (por ejemplo `@slack-canal` o un mail) se agrega al mensaje de los tres para que avisen a alguien.
+
+## Uso
+
+```sh
+export SONAR_HOST_URL=https://sonar1.etendo.cloud SONAR_TOKEN=... GITHUB_TOKEN=...
+python3 collect.py --dry-run                  # recolecta e imprime, sin tocar Datadog
+DD_API_KEY=... python3 collect.py             # envía las métricas
+DD_API_KEY=... DD_APP_KEY=... python3 collect.py --dashboard --monitors   # y además el dashboard y los monitores
+python3 -m unittest -v test_collect
+```
+
+Solo usa la biblioteca estándar de Python (3.9 o superior). `DD_SITE` es `datadoghq.eu` por defecto.
+
+## Jenkins
+
+En jenkins-go, `Jenkinsfile` corre todos los días a las ~04:00 UTC y usa estas credenciales (secret text):
+- `sonar1-token`: token de Sonar con permiso de lectura (Browse) sobre los proyectos.
+- `github-read-package-token`: token de GitHub que pueda leer el contenido de los repos privados de etendo-ai.
+- `datadog-api-key` y `datadog-app-key`: la clave de aplicación necesita `dashboards_write` y `monitors_write`.
+
+El parámetro `DD_NOTIFY` del job define a quién avisan los monitores. Los builds programados usan su valor por defecto.
