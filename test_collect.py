@@ -183,8 +183,8 @@ class FreshnessTest(unittest.TestCase):
 class MonitorTest(unittest.TestCase):
     def test_monitors_are_tagged_and_notify(self):
         definitions = collect.monitors('@slack-qa')
-        self.assertEqual(len(definitions), 3)
-        self.assertEqual(len({d['name'] for d in definitions}), 3)
+        self.assertEqual(len(definitions), 8)
+        self.assertEqual(len({d['name'] for d in definitions}), 8)
         for d in definitions:
             self.assertIn(collect.MANAGED_TAG, d['tags'])
             self.assertTrue(d['message'].endswith('@slack-qa'))
@@ -232,6 +232,10 @@ class ReportTest(unittest.TestCase):
         board = collect.dashboard(report)
         self.assertEqual(board['title'], collect.DASHBOARD_TITLE)
         self.assertIn('com.y', board['widgets'][-1]['definition']['content'])
+        tables = [w for w in board['widgets'] if w['definition']['type'] == 'query_table']
+        self.assertEqual(len(tables), 3)
+        self.assertTrue(all(w['layout']['width'] == 12 for w in tables))
+        self.assertTrue(all(len(w['definition']['requests'][0]['queries']) <= 6 for w in tables))
 
 
 if __name__ == '__main__':

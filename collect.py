@@ -36,6 +36,7 @@ CI_ONLY_PREFIXES = ('.github/', '.githooks/')
 CI_ONLY_SUFFIXES = ('.md',)
 CI_ONLY_NAMES = ('Jenkinsfile', 'jenkinsExtraModules.txt', 'jenkinsExtraModulesBranches.txt')
 CQ_DROP_POINTS = 5
+COVERAGE_DROP_POINTS = 2
 PREFIX = 'etendo.quality'
 BASE_TAGS = ['product:etendo', 'source:sonar']
 DASHBOARD_TITLE = 'Etendo — Calidad de código (Sonar)'
@@ -363,51 +364,63 @@ def dashboard(report):
             f'«Commits sin analizar»: el último análisis de la rama es más de {STALE_COMMIT_DAYS} días anterior a su último commit. '
             '«Código nuevo»: el período de código nuevo que define Sonar para cada proyecto.')
 
+    def place(definition, x, y, width, height):
+        return {'definition': definition, 'layout': {'x': x, 'y': y, 'width': width, 'height': height}}
+
     def value(title, query, precision=1, unit=None):
         definition = {'type': 'query_value', 'title': title, 'precision': precision, 'autoscale': False,
                       'time': {'live_span': '1d'}, 'requests': [{'q': query, 'aggregator': 'last'}]}
         if unit:
             definition['custom_unit'] = unit
-        return {'definition': definition}
+        return definition
 
-    def table(title, group):
-        columns = [('cq', 'CQ'), ('coverage', 'Cobertura %'), ('new_coverage', 'Cobertura código nuevo %'),
-                   ('new_violations', 'Problemas nuevos'), ('quality_gate_failed', 'Quality gate en rojo'),
-                   ('ncloc', 'Líneas'), ('blocker_violations', 'Blockers'), ('critical_violations', 'Críticos'),
-                   ('security_hotspots', 'Hotspots'), ('duplicated_lines_density', 'Duplicación %'),
-                   ('unanalyzed_commit_days', 'Días de commits sin analizar')]
-        return {'definition': {
+    def table(title, columns, group=None, order='asc'):
+        tags = f'{scope},group:{group}' if group else scope
+        return {
             'type': 'query_table', 'title': title, 'time': {'live_span': '1d'},
             'requests': [{
                 'response_format': 'scalar',
                 'queries': [{'data_source': 'metrics', 'name': f'q{i}', 'aggregator': 'last',
-                             'query': f'avg:{PREFIX}.module.{metric}{{{scope},group:{group}}} by {{module,branch}}'}
+                             'query': f'avg:{PREFIX}.module.{metric}{{{tags}}} by {{module,branch}}'}
                             for i, (metric, _) in enumerate(columns)],
-                'formulas': [{'formula': f'q{i}', 'alias': alias, 'limit': {'count': 100, 'order': 'asc'}}
+                'formulas': [{'formula': f'q{i}', 'alias': alias, 'limit': {'count': 100, 'order': order}}
                              if i == 0 else {'formula': f'q{i}', 'alias': alias}
                              for i, (_, alias) in enumerate(columns)],
-            }]}}
+            }]}
+
+    def note_widget(content):
+        return {'type': 'note', 'content': content, 'background_color': 'white', 'font_size': '14',
+                'text_align': 'left', 'show_tick': False}
+
+    def evolution(title, metric):
+        return {'type': 'timeseries', 'title': title, 'time': {'live_span': '3mo'},
+                'requests': [{'q': f'avg:{PREFIX}.system.{metric}{{{scope}}} by {{scope}}', 'display_type': 'line'}]}
+
+    main_columns = [('cq', 'CQ'), ('coverage', 'Cobertura %'), ('quality_gate_failed', 'Quality gate en rojo'),
+                    ('security_hotspots', 'Hotspots'), ('unanalyzed_commit_days', 'Días sin analizar')]
+    detail_columns = [('blocker_violations', 'Blockers'), ('critical_violations', 'Críticos'),
+                      ('new_violations', 'Problemas nuevos'), ('new_coverage', 'Cobertura código nuevo %'),
+                      ('duplicated_lines_density', 'Duplicación %'), ('ncloc', 'Líneas')]
 
     widgets = [
-        {'definition': {'type': 'note', 'content': note, 'background_color': 'white', 'font_size': '14',
-                        'text_align': 'left', 'show_tick': False}},
-        value('CQ del sistema (todo)', f'avg:{PREFIX}.system.cq{{{scope},scope:all}}'),
-        value('CQ Go + Schema Forge', f'avg:{PREFIX}.system.cq{{{scope},scope:core}}'),
-        value('CQ módulos extra', f'avg:{PREFIX}.system.cq{{{scope},scope:extra_modules}}'),
-        value('Cobertura ponderada (todo)', f'avg:{PREFIX}.system.coverage{{{scope},scope:all}}', unit='%'),
-        value('Módulos sin medir', f'max:{PREFIX}.unanalyzed_modules{{{scope}}}', precision=0),
-        value('Quality gate en rojo', f'max:{PREFIX}.quality_gate_failed_modules{{{scope}}}', precision=0),
-        value('Con commits sin analizar', f'max:{PREFIX}.stale_modules{{{scope}}}', precision=0),
-        {'definition': {'type': 'timeseries', 'title': 'CQ del sistema — evolución', 'time': {'live_span': '3mo'},
-                        'requests': [{'q': f'avg:{PREFIX}.system.cq{{{scope}}} by {{scope}}', 'display_type': 'line'}]}},
-        {'definition': {'type': 'timeseries', 'title': 'Cobertura ponderada — evolución', 'time': {'live_span': '3mo'},
-                        'requests': [{'q': f'avg:{PREFIX}.system.coverage{{{scope}}} by {{scope}}', 'display_type': 'line'}]}},
-        table('Go y Schema Forge por rama', 'core'),
-        table('Módulos extra de Go', 'extra_module'),
-        {'definition': {'type': 'note', 'content': unanalyzed_note(report), 'background_color': 'white',
-                        'font_size': '14', 'text_align': 'left', 'show_tick': False}},
+        place(note_widget(note), 0, 0, 6, 4),
+        place(value('CQ del sistema (todo)', f'avg:{PREFIX}.system.cq{{{scope},scope:all}}'), 6, 0, 3, 2),
+        place(value('Cobertura ponderada (todo)', f'avg:{PREFIX}.system.coverage{{{scope},scope:all}}', unit='%'),
+              9, 0, 3, 2),
+        place(value('CQ Go + Schema Forge', f'avg:{PREFIX}.system.cq{{{scope},scope:core}}'), 6, 2, 3, 2),
+        place(value('CQ módulos extra', f'avg:{PREFIX}.system.cq{{{scope},scope:extra_modules}}'), 9, 2, 3, 2),
+        place(value('Quality gate en rojo', f'max:{PREFIX}.quality_gate_failed_modules{{{scope}}}', precision=0),
+              0, 4, 4, 2),
+        place(value('Con commits sin analizar', f'max:{PREFIX}.stale_modules{{{scope}}}', precision=0), 4, 4, 4, 2),
+        place(value('Módulos sin medir', f'max:{PREFIX}.unanalyzed_modules{{{scope}}}', precision=0), 8, 4, 4, 2),
+        place(evolution('CQ del sistema — evolución', 'cq'), 0, 6, 6, 3),
+        place(evolution('Cobertura ponderada — evolución', 'coverage'), 6, 6, 6, 3),
+        place(table('Go y Schema Forge por rama', main_columns, 'core'), 0, 9, 12, 4),
+        place(table('Módulos extra de Go', main_columns, 'extra_module'), 0, 13, 12, 7),
+        place(table('Detalle de problemas por módulo y rama', detail_columns, order='desc'), 0, 20, 12, 7),
+        place(note_widget(unanalyzed_note(report)), 0, 27, 12, 4),
     ]
-    return {'title': DASHBOARD_TITLE, 'layout_type': 'ordered', 'widgets': widgets,
+    return {'title': DASHBOARD_TITLE, 'layout_type': 'ordered', 'reflow_type': 'fixed', 'widgets': widgets,
             'description': 'Cobertura y coeficiente de calidad desde sonar1; lo publica el workflow Quality report de etendo-ai/etendo-quality-report.'}
 
 
@@ -415,7 +428,32 @@ def monitors(notify=''):
     footer = f'\n\n{notify}'.rstrip() if notify else ''
     common = {'tags': ['product:etendo', 'source:sonar', MANAGED_TAG], 'priority': 3}
     module = f'{PREFIX}.module'
+
+    def increase(name, metric, what, hint):
+        return {**common, 'name': f'[Calidad] {name}', 'type': 'query alert',
+                'query': f'change(max(last_1d),last_1d):max:{module}.{metric}{{product:etendo}} by {{module,branch}} > 0',
+                'message': (f'{{{{module.name}}}} ({{{{branch.name}}}}) sumó {{{{value}}}} {what} respecto del día anterior. '
+                            f'{hint}' + footer),
+                'options': {'thresholds': {'critical': 0}, 'notify_no_data': False,
+                            'require_full_window': False, 'renotify_interval': 0}}
+
     return [
+        increase('Nuevos blockers en un módulo', 'blocker_violations', 'blocker(s)',
+                 'Revisar en Sonar los issues de severidad Blocker que entraron.'),
+        increase('Nuevos críticos en un módulo', 'critical_violations', 'issue(s) crítico(s)',
+                 'Revisar en Sonar los issues de severidad Critical que entraron.'),
+        increase('Nuevos hotspots de seguridad en un módulo', 'security_hotspots', 'hotspot(s) de seguridad',
+                 'Revisar los Security Hotspots del proyecto en Sonar.'),
+        increase('Quality gate pasó a rojo', 'quality_gate_failed', 'quality gate en rojo (antes OK)',
+                 'Ver en Sonar qué condición del quality gate falla.'),
+        {**common, 'name': f'[Calidad] Cobertura de un módulo bajó más de {COVERAGE_DROP_POINTS} puntos',
+         'type': 'query alert',
+         'query': (f'change(avg(last_1d),last_1d):avg:{module}.coverage{{product:etendo}} by {{module,branch}} '
+                   f'< -{COVERAGE_DROP_POINTS}'),
+         'message': ('La cobertura de {{module.name}} ({{branch.name}}) bajó {{value}} puntos respecto del día anterior: '
+                     'entró código sin tests o se dejaron de correr tests.' + footer),
+         'options': {'thresholds': {'critical': -COVERAGE_DROP_POINTS}, 'notify_no_data': False,
+                     'require_full_window': False, 'renotify_interval': 0}},
         {**common, 'name': '[Calidad] CQ de un módulo cayó más de 5 puntos', 'type': 'query alert',
          'query': f'change(avg(last_1d),last_1d):avg:{module}.cq{{product:etendo}} by {{module,branch}} < -{CQ_DROP_POINTS}',
          'message': ('El CQ de {{module.name}} ({{branch.name}}) bajó {{value}} puntos respecto del día anterior. '

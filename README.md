@@ -45,13 +45,18 @@ Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
 ## Monitores en Datadog
 
-`--monitors` crea o actualiza tres monitores, todos con la etiqueta `managed-by:etendo-quality-report`:
+`--monitors` crea o actualiza ocho monitores, todos con la etiqueta `managed-by:etendo-quality-report`. Cada uno avisa por módulo y rama, y los que comparan con el día anterior solo avisan cuando el número cambia, no mientras sigue mal:
 
-- **[Calidad] CQ de un módulo cayó más de 5 puntos**: compara con el día anterior, por módulo y rama.
+- **[Calidad] Nuevos blockers en un módulo**, **Nuevos críticos en un módulo** y **Nuevos hotspots de seguridad en un módulo**: el número subió respecto del día anterior.
+- **[Calidad] Quality gate pasó a rojo**: estaba OK el día anterior.
+- **[Calidad] Cobertura de un módulo bajó más de 2 puntos**: compara con el día anterior.
+- **[Calidad] CQ de un módulo cayó más de 5 puntos**: compara con el día anterior.
 - **[Calidad] Commits sin analizar en Sonar**: el último commit con código es más de 2 días más nuevo que el último análisis. Significa que el pipeline del módulo no analiza o que sube a otro Sonar.
 - **[Calidad] El reporte de calidad dejó de publicar**: el job no publicó en 48 h o no midió ningún módulo.
 
-`DD_NOTIFY` (por ejemplo `@slack-canal` o un mail) se agrega al mensaje de los tres para que avisen a alguien.
+Como el reporte corre una vez por día, el aviso llega al día siguiente del análisis. Para enterarse en el momento de cada análisis, cada persona puede activar en Sonar (My Account → Notifications) los avisos de issues nuevos, hotspots nuevos y cambios del quality gate de sus proyectos.
+
+`DD_NOTIFY` (por ejemplo `@slack-canal` o un mail) se agrega al mensaje de todos para que avisen a alguien.
 
 ## Uso
 
