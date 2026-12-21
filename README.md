@@ -5,7 +5,7 @@ Recolecta todos los días, desde Sonar (sonar1), la cobertura y el coeficiente d
 - **Etendo Go**, **Schema Forge** y **Schema Forge Core**, en `develop` y en `main`.
 - **Los módulos extra de Go**: los que lista `jenkinsExtraModules.txt` en `etendo-ai/com.etendoerp.go@main`, cada uno en la rama que fija `jenkinsExtraModulesBranches.txt`.
 
-La clave de Sonar de cada repo sale de su `sonar-project.properties` (por la API de GitHub, sin clonar). Publica las métricas y el dashboard «Etendo — Calidad de código (Sonar)» en Datadog.
+La clave de Sonar de cada repo sale de su `sonar-project.properties` (por la API de GitHub, sin clonar). Publica las métricas, el dashboard y los monitores «Etendo — Calidad de código (Sonar)» en Datadog.
 
 Reemplaza a `koodu_software/sonar-coverage` (xlsx en Drive) para Go y Schema Forge.
 
@@ -65,11 +65,12 @@ python3 -m unittest -v test_collect
 
 Solo usa la biblioteca estándar de Python (3.9 o superior). `DD_SITE` es `datadoghq.eu` por defecto.
 
-## Jenkins
+## Ejecución
 
-En jenkins-go, `Jenkinsfile` corre todos los días a las ~04:00 UTC y usa estas credenciales (secret text):
-- `sonar1-token`: token de Sonar con permiso de lectura (Browse) sobre los proyectos.
-- `github-read-package-token`: token de GitHub que pueda leer el contenido de los repos privados de etendo-ai.
-- `datadog-api-key` y `datadog-app-key`: la clave de aplicación necesita `dashboards_write` y `monitors_write`.
+El workflow `.github/workflows/quality-report.yml` corre todos los días a las 04:00 UTC y también se puede lanzar a mano (con `dry_run` para no enviar nada). Usa los secretos de la organización etendo-ai:
+- `SONAR_HOST_URL` y `SONAR_READ_TOKEN`: lectura de sonar1.
+- `ETENDOBOT_TOKEN`: para leer de los repos privados de etendo-ai el `sonar-project.properties`, las listas de módulos extra de Go y los commits.
+- `DD_API_KEY`: para enviar las métricas.
+- `DD_APP_KEY` (opcional, con `dashboards_write` y `monitors_write`): si no está, se envían las métricas pero no se actualizan el dashboard ni los monitores.
 
-El parámetro `DD_NOTIFY` del job define a quién avisan los monitores. Los builds programados usan su valor por defecto.
+Variables opcionales: `DD_SITE` (por defecto `datadoghq.eu`) y `DD_NOTIFY` (a quién avisan los monitores, por ejemplo `@slack-canal`). El `report.json` de cada corrida queda como artefacto durante 30 días.

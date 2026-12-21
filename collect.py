@@ -408,7 +408,7 @@ def dashboard(report):
                         'font_size': '14', 'text_align': 'left', 'show_tick': False}},
     ]
     return {'title': DASHBOARD_TITLE, 'layout_type': 'ordered', 'widgets': widgets,
-            'description': 'Cobertura y coeficiente de calidad desde sonar1; lo publica el job quality-report de jenkins-go.'}
+            'description': 'Cobertura y coeficiente de calidad desde sonar1; lo publica el workflow Quality report de etendo-ai/etendo-quality-report.'}
 
 
 def monitors(notify=''):
@@ -430,7 +430,7 @@ def monitors(notify=''):
                      'require_full_window': False, 'renotify_interval': 0}},
         {**common, 'name': '[Calidad] El reporte de calidad dejó de publicar', 'type': 'query alert',
          'query': f'max(last_1d):max:{PREFIX}.system.modules{{product:etendo,scope:all}} < 1',
-         'message': ('El job quality-report de jenkins-go no publicó métricas en las últimas 48 h o no midió ningún '
+         'message': ('El workflow Quality report (etendo-ai/etendo-quality-report) no publicó métricas en las últimas 48 h o no midió ningún '
                      'módulo: el dashboard de calidad está desactualizado.' + footer),
          'options': {'thresholds': {'critical': 1}, 'notify_no_data': True, 'no_data_timeframe': 2880,
                      'require_full_window': False, 'renotify_interval': 0}},
