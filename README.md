@@ -3,6 +3,7 @@
 Recolecta todos los días, desde Sonar (sonar1), la cobertura y el coeficiente de calidad (CQ) de:
 
 - **Etendo Go**, **Schema Forge** y **Schema Forge Core**, en `main` y en `develop`.
+- **Etendo Core** (`etendo-ai/etendo_core`), en `main` y en `develop`. Va en un grupo aparte porque es código heredado de mucho volumen y taparía a los demás.
 - **Los módulos extra de Go**: los que lista `jenkinsExtraModules.txt` en `etendo-ai/com.etendoerp.go@main`, cada uno en la rama que fija `jenkinsExtraModulesBranches.txt`.
 
 La clave de Sonar de cada repo sale de su `sonar-project.properties` (por la API de GitHub, sin clonar). Publica las métricas, el dashboard y los monitores «Etendo — Calidad de código (Sonar)» en Datadog.
@@ -21,10 +22,11 @@ Por módulo, de 0 a 100:
 | No críticos | 15% | `1 / (1 + (majors×2 + minors + infos×0.3) / kLOC)` |
 | Duplicación | 5% | `max(0, 1 − duplicación% / 3)` |
 
-El CQ del sistema es la media geométrica de los CQ de cada módulo, ponderada por kLOC. Se calcula para tres alcances (`scope`):
+El CQ del sistema es la media geométrica de los CQ de cada módulo, ponderada por kLOC. Se calcula para cuatro alcances (`scope`):
 - `core`: Go, Schema Forge y Schema Forge Core en `main`.
+- `etendo_core`: Etendo Core en `main`.
 - `extra_modules`: los módulos extra de Go.
-- `all`: los dos anteriores juntos.
+- `all`: los tres anteriores juntos.
 
 La cobertura del sistema es la cobertura ponderada por líneas a cubrir.
 
@@ -32,7 +34,7 @@ La cobertura del sistema es la cobertura ponderada por líneas a cubrir.
 
 Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
-- `etendo.quality.module.*`, con las etiquetas `module`, `group` (`core` o `extra_module`) y `branch`:
+- `etendo.quality.module.*`, con las etiquetas `module`, `group` (`core`, `etendo_core` o `extra_module`) y `branch`:
   - las métricas de Sonar: `coverage`, `lines_to_cover`, `ncloc`, `*_violations`, `security_hotspots`, `duplicated_lines_density`;
   - `cq` y sus componentes `cq_criticals`, `cq_security`, `cq_coverage`, `cq_non_critical` y `cq_duplication`;
   - código nuevo (el período que define Sonar para cada proyecto): `new_coverage`, `new_violations` y `new_lines_to_cover`;

@@ -18,6 +18,9 @@ CORE_PROJECTS = [
     {'module': 'etendo_schema_forge', 'repo': 'etendo-ai/etendo_schema_forge', 'label': 'Schema Forge'},
     {'module': 'schema_forge_core', 'repo': 'etendo-ai/schema_forge_core', 'label': 'Schema Forge Core'},
 ]
+ETENDO_CORE_PROJECTS = [
+    {'module': 'etendo_core', 'repo': 'etendo-ai/etendo_core', 'label': 'Etendo Core'},
+]
 CORE_BRANCHES = ['main', 'develop']
 REFERENCE_CORE_BRANCH = 'main'
 GO_REPO = 'etendo-ai/com.etendoerp.go'
@@ -288,13 +291,16 @@ def collect(github, sonar):
         raise SystemExit(f'{GO_REPO}@{GO_REF}:{EXTRA_MODULES_FILE} not found')
     extras = parse_extra_modules(modules_text, github.file(GO_REPO, EXTRA_BRANCHES_FILE, GO_REF))
     entries = [measure(p, b, 'core', github, sonar) for p in CORE_PROJECTS for b in CORE_BRANCHES]
+    entries += [measure(p, b, 'etendo_core', github, sonar) for p in ETENDO_CORE_PROJECTS for b in CORE_BRANCHES]
     entries += [measure(p, p['branch'], 'extra_module', github, sonar) for p in extras]
     analyzed = [e for e in entries if e['analyzed']]
     scopes = {
         'core': [e for e in analyzed if e['group'] == 'core' and e['branch'] == REFERENCE_CORE_BRANCH],
+        'etendo_core': [e for e in analyzed
+                        if e['group'] == 'etendo_core' and e['branch'] == REFERENCE_CORE_BRANCH],
         'extra_modules': [e for e in analyzed if e['group'] == 'extra_module'],
     }
-    scopes['all'] = scopes['core'] + scopes['extra_modules']
+    scopes['all'] = scopes['core'] + scopes['etendo_core'] + scopes['extra_modules']
     system = {name: {'cq': calc_system_cq(items), 'coverage': weighted_coverage(items),
                      'ncloc': sum(e['measures'].get('ncloc', 0) for e in items), 'modules': len(items)}
               for name, items in scopes.items()}
@@ -357,7 +363,7 @@ def unanalyzed_note(report):
 def dashboard(report):
     scope = 'product:etendo'
     note = (f'Fuente: {report["sonar"]}. Última medición: {report["generatedAt"]}. '
-            f'Go, Schema Forge y Schema Forge Core se suman al sistema con la rama {report["referenceCoreBranch"]}; '
+            f'Go, Schema Forge, Schema Forge Core y Etendo Core se suman al sistema con la rama {report["referenceCoreBranch"]}; '
             'los módulos extra, con la rama que Go fija en jenkinsExtraModulesBranches.txt. '
             'CQ = 30% críticos + 30% seguridad (hotspots) + 20% cobertura + 15% no críticos por kLOC + 5% duplicación; '
             'el del sistema es la media geométrica ponderada por kLOC. '
@@ -416,8 +422,9 @@ def dashboard(report):
         place(value('CQ del sistema (todo)', f'avg:{PREFIX}.system.cq{{{scope},scope:all}}'), 6, 0, 3, 2),
         place(value('Cobertura ponderada (todo)', f'avg:{PREFIX}.system.coverage{{{scope},scope:all}}', unit='%'),
               9, 0, 3, 2),
-        place(value('CQ Go + Schema Forge', f'avg:{PREFIX}.system.cq{{{scope},scope:core}}'), 6, 2, 3, 2),
-        place(value('CQ módulos extra', f'avg:{PREFIX}.system.cq{{{scope},scope:extra_modules}}'), 9, 2, 3, 2),
+        place(value('CQ Go + Schema Forge', f'avg:{PREFIX}.system.cq{{{scope},scope:core}}'), 6, 2, 2, 2),
+        place(value('CQ Etendo Core', f'avg:{PREFIX}.system.cq{{{scope},scope:etendo_core}}'), 8, 2, 2, 2),
+        place(value('CQ módulos extra', f'avg:{PREFIX}.system.cq{{{scope},scope:extra_modules}}'), 10, 2, 2, 2),
         place(value('Quality gate en rojo', f'max:{PREFIX}.quality_gate_failed_modules{{{scope}}}', precision=0),
               0, 4, 4, 2),
         place(value('Con commits sin analizar', f'max:{PREFIX}.stale_modules{{{scope}}}', precision=0), 4, 4, 4, 2),
@@ -426,9 +433,10 @@ def dashboard(report):
         place(evolution('Cobertura ponderada — evolución', 'coverage'), 6, 6, 6, 3),
         place(table('Go y Schema Forge — main', main_columns, 'core', 'main'), 0, 9, 12, 3),
         place(table('Go y Schema Forge — develop', main_columns, 'core', 'develop'), 0, 12, 12, 3),
-        place(table('Módulos extra de Go', main_columns, 'extra_module'), 0, 15, 12, 7),
-        place(table('Detalle por módulo y rama', detail_columns, order='desc'), 0, 22, 12, 7),
-        place(note_widget(unanalyzed_note(report)), 0, 29, 12, 4),
+        place(table('Etendo Core — main y develop', main_columns, 'etendo_core'), 0, 15, 12, 2),
+        place(table('Módulos extra de Go', main_columns, 'extra_module'), 0, 17, 12, 7),
+        place(table('Detalle por módulo y rama', detail_columns, order='desc'), 0, 24, 12, 7),
+        place(note_widget(unanalyzed_note(report)), 0, 31, 12, 4),
     ]
     return {'title': DASHBOARD_TITLE, 'layout_type': 'ordered', 'reflow_type': 'fixed', 'widgets': widgets,
             'description': 'Cobertura y coeficiente de calidad desde sonar1; lo publica el workflow Quality report de etendo-ai/etendo-quality-report.'}

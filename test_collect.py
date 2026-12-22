@@ -203,9 +203,10 @@ class ReportTest(unittest.TestCase):
             ('etendo-ai/com.etendoerp.go', 'jenkinsExtraModulesBranches.txt', 'main'): 'com.x=master',
             ('etendo-ai/com.x', 'sonar-project.properties', None): 'sonar.projectKey=x',
         }
-        for project in collect.CORE_PROJECTS:
+        projects = collect.CORE_PROJECTS + collect.ETENDO_CORE_PROJECTS
+        for project in projects:
             files[(project['repo'], 'sonar-project.properties', None)] = f'sonar.projectKey={project["module"]}'
-        data = {p['module']: measures(10000, 0, 0, 0, 0, 0, 0, 80, 0, 1000) for p in collect.CORE_PROJECTS}
+        data = {p['module']: measures(10000, 0, 0, 0, 0, 0, 0, 80, 0, 1000) for p in projects}
         data['x'] = measures(2000, 0, 0, 0, 0, 0, 0, 20, 0, 500)
         return collect.collect(FakeGitHub(files), FakeSonar(data))
 
@@ -213,8 +214,9 @@ class ReportTest(unittest.TestCase):
         report = self.report()
         self.assertEqual(report['system']['core']['modules'], len(collect.CORE_PROJECTS))
         self.assertEqual(report['system']['extra_modules']['modules'], 1)
-        self.assertEqual(report['system']['all']['modules'], len(collect.CORE_PROJECTS) + 1)
-        self.assertAlmostEqual(report['system']['all']['coverage'], (3000 * 80 + 500 * 20) / 3500)
+        self.assertEqual(report['system']['etendo_core']['modules'], 1)
+        self.assertEqual(report['system']['all']['modules'], len(collect.CORE_PROJECTS) + 2)
+        self.assertAlmostEqual(report['system']['all']['coverage'], (4000 * 80 + 500 * 20) / 4500)
 
     def test_series_and_dashboard(self):
         report = self.report()
@@ -227,20 +229,25 @@ class ReportTest(unittest.TestCase):
         unanalyzed = [s for s in series if s['metric'] == 'etendo.quality.unanalyzed_modules']
         self.assertEqual(unanalyzed[0]['points'][0]['value'], 1.0)
         self.assertTrue(all(s['type'] == collect.GAUGE and 'product:etendo' in s['tags'] for s in series))
-        self.assertEqual(collect.counts(report), '8 módulos/ramas: 7 medidos, 1 sin medir, '
+        self.assertEqual(collect.counts(report), '10 módulos/ramas: 9 medidos, 1 sin medir, '
                          '0 con código sin analizar, 0 con el quality gate en rojo')
         board = collect.dashboard(report)
         self.assertEqual(board['title'], collect.DASHBOARD_TITLE)
         self.assertIn('com.y', board['widgets'][-1]['definition']['content'])
         tables = [w for w in board['widgets'] if w['definition']['type'] == 'query_table']
-        self.assertEqual(len(tables), 4)
+        self.assertEqual(len(tables), 5)
         queries = [w['definition']['requests'][0]['queries'][0]['query'] for w in tables]
         self.assertIn('group:core,branch:main', queries[0])
         self.assertIn('group:core,branch:develop', queries[1])
+        self.assertIn('{product:etendo,group:etendo_core}', queries[2])
         stale = tables[0]['definition']['requests'][0]['formulas'][-1]
         self.assertEqual(stale['conditional_formats'],
                          [{'comparator': '>', 'value': collect.STALE_COMMIT_DAYS, 'palette': 'white_on_red'}])
         self.assertTrue(all(w['layout']['width'] == 12 for w in tables))
+        cells = [(x, y) for w in board['widgets'] for l in [w['layout']]
+                 for x in range(l['x'], l['x'] + l['width']) for y in range(l['y'], l['y'] + l['height'])]
+        self.assertEqual(len(cells), len(set(cells)), 'widgets overlap')
+        self.assertLess(max(x for x, _ in cells), 12)
         self.assertTrue(all(len(w['definition']['requests'][0]['queries']) <= 6 for w in tables))
 
 
