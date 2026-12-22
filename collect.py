@@ -18,8 +18,8 @@ CORE_PROJECTS = [
     {'module': 'etendo_schema_forge', 'repo': 'etendo-ai/etendo_schema_forge', 'label': 'Schema Forge'},
     {'module': 'schema_forge_core', 'repo': 'etendo-ai/schema_forge_core', 'label': 'Schema Forge Core'},
 ]
-CORE_BRANCHES = ['develop', 'main']
-REFERENCE_CORE_BRANCH = 'develop'
+CORE_BRANCHES = ['main', 'develop']
+REFERENCE_CORE_BRANCH = 'main'
 GO_REPO = 'etendo-ai/com.etendoerp.go'
 GO_REF = 'main'
 EXTRA_MODULES_FILE = 'jenkinsExtraModules.txt'
@@ -374,8 +374,18 @@ def dashboard(report):
             definition['custom_unit'] = unit
         return definition
 
-    def table(title, columns, group=None, order='asc'):
-        tags = f'{scope},group:{group}' if group else scope
+    def table(title, columns, group=None, branch=None, order='asc'):
+        tags = ','.join([scope] + ([f'group:{group}'] if group else []) + ([f'branch:{branch}'] if branch else []))
+
+        def column(i, metric, alias):
+            formula = {'formula': f'q{i}', 'alias': alias}
+            if i == 0:
+                formula['limit'] = {'count': 100, 'order': order}
+            if metric == 'unanalyzed_commit_days':
+                formula['conditional_formats'] = [
+                    {'comparator': '>', 'value': STALE_COMMIT_DAYS, 'palette': 'white_on_red'}]
+            return formula
+
         return {
             'type': 'query_table', 'title': title, 'time': {'live_span': '1d'},
             'requests': [{
@@ -383,9 +393,7 @@ def dashboard(report):
                 'queries': [{'data_source': 'metrics', 'name': f'q{i}', 'aggregator': 'last',
                              'query': f'avg:{PREFIX}.module.{metric}{{{tags}}} by {{module,branch}}'}
                             for i, (metric, _) in enumerate(columns)],
-                'formulas': [{'formula': f'q{i}', 'alias': alias, 'limit': {'count': 100, 'order': order}}
-                             if i == 0 else {'formula': f'q{i}', 'alias': alias}
-                             for i, (_, alias) in enumerate(columns)],
+                'formulas': [column(i, metric, alias) for i, (metric, alias) in enumerate(columns)],
             }]}
 
     def note_widget(content):
@@ -396,10 +404,11 @@ def dashboard(report):
         return {'type': 'timeseries', 'title': title, 'time': {'live_span': '3mo'},
                 'requests': [{'q': f'avg:{PREFIX}.system.{metric}{{{scope}}} by {{scope}}', 'display_type': 'line'}]}
 
-    main_columns = [('cq', 'CQ'), ('coverage', 'Cobertura %'), ('quality_gate_failed', 'Quality gate en rojo'),
-                    ('security_hotspots', 'Hotspots'), ('unanalyzed_commit_days', 'Días sin analizar')]
-    detail_columns = [('blocker_violations', 'Blockers'), ('critical_violations', 'Críticos'),
-                      ('new_violations', 'Problemas nuevos'), ('new_coverage', 'Cobertura código nuevo %'),
+    main_columns = [('cq', 'CQ'), ('coverage', 'Cobertura %'), ('blocker_violations', 'Blockers'),
+                    ('critical_violations', 'Críticos'), ('security_hotspots', 'Hotspots'),
+                    ('unanalyzed_commit_days', 'Días sin analizar')]
+    detail_columns = [('new_violations', 'Problemas nuevos'), ('new_coverage', 'Cobertura código nuevo %'),
+                      ('quality_gate_failed', 'Quality gate en rojo'),
                       ('duplicated_lines_density', 'Duplicación %'), ('ncloc', 'Líneas')]
 
     widgets = [
@@ -415,10 +424,11 @@ def dashboard(report):
         place(value('Módulos sin medir', f'max:{PREFIX}.unanalyzed_modules{{{scope}}}', precision=0), 8, 4, 4, 2),
         place(evolution('CQ del sistema — evolución', 'cq'), 0, 6, 6, 3),
         place(evolution('Cobertura ponderada — evolución', 'coverage'), 6, 6, 6, 3),
-        place(table('Go y Schema Forge por rama', main_columns, 'core'), 0, 9, 12, 4),
-        place(table('Módulos extra de Go', main_columns, 'extra_module'), 0, 13, 12, 7),
-        place(table('Detalle de problemas por módulo y rama', detail_columns, order='desc'), 0, 20, 12, 7),
-        place(note_widget(unanalyzed_note(report)), 0, 27, 12, 4),
+        place(table('Go y Schema Forge — main', main_columns, 'core', 'main'), 0, 9, 12, 3),
+        place(table('Go y Schema Forge — develop', main_columns, 'core', 'develop'), 0, 12, 12, 3),
+        place(table('Módulos extra de Go', main_columns, 'extra_module'), 0, 15, 12, 7),
+        place(table('Detalle por módulo y rama', detail_columns, order='desc'), 0, 22, 12, 7),
+        place(note_widget(unanalyzed_note(report)), 0, 29, 12, 4),
     ]
     return {'title': DASHBOARD_TITLE, 'layout_type': 'ordered', 'reflow_type': 'fixed', 'widgets': widgets,
             'description': 'Cobertura y coeficiente de calidad desde sonar1; lo publica el workflow Quality report de etendo-ai/etendo-quality-report.'}

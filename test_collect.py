@@ -233,7 +233,13 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(board['title'], collect.DASHBOARD_TITLE)
         self.assertIn('com.y', board['widgets'][-1]['definition']['content'])
         tables = [w for w in board['widgets'] if w['definition']['type'] == 'query_table']
-        self.assertEqual(len(tables), 3)
+        self.assertEqual(len(tables), 4)
+        queries = [w['definition']['requests'][0]['queries'][0]['query'] for w in tables]
+        self.assertIn('group:core,branch:main', queries[0])
+        self.assertIn('group:core,branch:develop', queries[1])
+        stale = tables[0]['definition']['requests'][0]['formulas'][-1]
+        self.assertEqual(stale['conditional_formats'],
+                         [{'comparator': '>', 'value': collect.STALE_COMMIT_DAYS, 'palette': 'white_on_red'}])
         self.assertTrue(all(w['layout']['width'] == 12 for w in tables))
         self.assertTrue(all(len(w['definition']['requests'][0]['queries']) <= 6 for w in tables))
 

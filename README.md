@@ -2,7 +2,7 @@
 
 Recolecta todos los días, desde Sonar (sonar1), la cobertura y el coeficiente de calidad (CQ) de:
 
-- **Etendo Go**, **Schema Forge** y **Schema Forge Core**, en `develop` y en `main`.
+- **Etendo Go**, **Schema Forge** y **Schema Forge Core**, en `main` y en `develop`.
 - **Los módulos extra de Go**: los que lista `jenkinsExtraModules.txt` en `etendo-ai/com.etendoerp.go@main`, cada uno en la rama que fija `jenkinsExtraModulesBranches.txt`.
 
 La clave de Sonar de cada repo sale de su `sonar-project.properties` (por la API de GitHub, sin clonar). Publica las métricas, el dashboard y los monitores «Etendo — Calidad de código (Sonar)» en Datadog.
@@ -22,7 +22,7 @@ Por módulo, de 0 a 100:
 | Duplicación | 5% | `max(0, 1 − duplicación% / 3)` |
 
 El CQ del sistema es la media geométrica de los CQ de cada módulo, ponderada por kLOC. Se calcula para tres alcances (`scope`):
-- `core`: Go, Schema Forge y Schema Forge Core en `develop`.
+- `core`: Go, Schema Forge y Schema Forge Core en `main`.
 - `extra_modules`: los módulos extra de Go.
 - `all`: los dos anteriores juntos.
 
