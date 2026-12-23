@@ -79,7 +79,8 @@ El workflow `.github/workflows/quality-report.yml` corre todos los días a las 0
 - `ETENDOBOT_TOKEN`: para leer de los repos privados de etendo-ai el `sonar-project.properties`, las listas de módulos extra de Go y los commits.
 - `DD_API_KEY`: para enviar las métricas.
 - `DD_APP_KEY` (opcional, con `dashboards_write` y `monitors_write`): si no está, se envían las métricas pero no se actualizan el dashboard ni los monitores.
+- `DD_NOTIFY` (opcional): a quién avisan los monitores, por ejemplo `@slack-canal` o `@` y un mail. Es un secreto del repo y no una variable porque el log es público y mostraría el valor.
 
-Variables opcionales: `DD_SITE` (por defecto `datadoghq.eu`) y `DD_NOTIFY` (a quién avisan los monitores, por ejemplo `@slack-canal`).
+Variable opcional: `DD_SITE` (por defecto `datadoghq.eu`).
 
 El repo es público para que le lleguen los secretos de la org (en el plan Free no llegan a los repos privados). Por eso el log del workflow muestra solo conteos y no se sube `report.json` como artefacto: las cifras por módulo quedan solo en Datadog. Para verlas en local, `python3 collect.py --dry-run --verbose`.
