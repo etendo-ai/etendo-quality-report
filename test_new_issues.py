@@ -90,6 +90,36 @@ class NewIssuesTest(unittest.TestCase):
     def test_state_has_no_sonar_keys(self):
         self.assertNotIn('secret-key', str(run([issue('secret-key')], {})[2]))
 
+    TEAM = new_issues.parse_team('{"Ana": {"mail": "ana@x", "pm": "pm@x"}, "Leo": {"mail": "leo@x"}}')
+
+    @staticmethod
+    def by(author, committer=None):
+        return {**issue(author), 'pr': {'author': author, 'committer': committer}}
+
+    def test_each_developer_gets_only_their_own(self):
+        ana, leo, other = self.by('ana'), self.by('Leo'), self.by('stranger')
+        nobody = {**issue('n'), 'pr': None}
+        every = [ana, leo, other, nobody]
+        self.assertEqual(new_issues.deliveries('daily', every, '@qa', self.TEAM),
+                         [(every, '@qa'), ([ana], '@ana@x @pm@x'), ([leo], '@leo@x')])
+
+    def test_the_weekly_summary_goes_to_the_pm(self):
+        every = [self.by('ana'), self.by('leo')]
+        self.assertEqual(new_issues.deliveries('weekly', every, '@qa', self.TEAM),
+                         [(every, '@qa'), ([every[0]], '@pm@x')])
+
+    def test_the_pull_request_of_a_bot_uses_who_wrote_the_commit(self):
+        self.assertEqual(new_issues.developer(self.by('bot', 'Ana'), self.TEAM)['mail'], 'ana@x')
+
+    def test_without_a_team_there_is_one_message(self):
+        self.assertEqual(len(new_issues.deliveries('daily', [self.by('ana')], '@qa', new_issues.parse_team(''))), 1)
+
+    def test_a_wrong_team_does_not_show_its_content(self):
+        for text in ('{"a": "secret@x"}', 'secret@x', '["secret@x"]'):
+            with self.assertRaises(SystemExit) as error:
+                new_issues.parse_team(text)
+            self.assertNotIn('secret', str(error.exception))
+
 
 if __name__ == '__main__':
     unittest.main()
