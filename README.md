@@ -47,14 +47,22 @@ Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
 ## Monitores en Datadog
 
-`--monitors` crea o actualiza ocho monitores, todos con la etiqueta `managed-by:etendo-quality-report`. Cada uno avisa por módulo y rama, y los que comparan con el día anterior solo avisan cuando el número cambia, no mientras sigue mal:
+`--monitors` crea o actualiza cinco monitores, todos con la etiqueta `managed-by:etendo-quality-report`. Cada uno avisa por módulo y rama, y los que comparan con el día anterior solo avisan cuando el número cambia, no mientras sigue mal:
 
-- **[Calidad] Nuevos blockers en un módulo**, **Nuevos críticos en un módulo** y **Nuevos hotspots de seguridad en un módulo**: el número subió respecto del día anterior.
 - **[Calidad] Quality gate pasó a rojo**: estaba OK el día anterior.
 - **[Calidad] Cobertura de un módulo bajó más de 2 puntos**: compara con el día anterior.
 - **[Calidad] CQ de un módulo cayó más de 5 puntos**: compara con el día anterior.
 - **[Calidad] Commits sin analizar en Sonar**: el último commit con código es más de 2 días más nuevo que el último análisis. Significa que el pipeline del módulo no analiza o que sube a otro Sonar.
 - **[Calidad] El reporte de calidad dejó de publicar**: el job no publicó en 48 h o no midió ningún módulo.
+
+## Avisos de issues nuevos
+
+`new_issues.py` compara issue por issue contra los que ya vio (guarda solo hashes, en la caché de Actions) y manda un evento a Datadog, dirigido a `DD_NOTIFY`, solo si entró algo:
+
+- **cada día**: Blocker, Critical, bugs, vulnerabilidades y hotspots nuevos en develop (Go, Schema Forge, SF Core y Etendo Core) o en la rama de cada módulo extra;
+- **los lunes**: los demás Major nuevos de la semana.
+
+Cada issue trae el link a Sonar y el último PR que tocó el archivo. Es el PR probable: Sonar atribuye el issue a quien escribió la línea, que puede ser vieja. La primera corrida de cada proyecto solo toma la base y no avisa nada. Solo mira issues de los últimos 30 días.
 
 Como el reporte corre una vez por día, el aviso llega al día siguiente del análisis. Para enterarse en el momento de cada análisis, cada persona puede activar en Sonar (My Account → Notifications) los avisos de issues nuevos, hotspots nuevos y cambios del quality gate de sus proyectos.
 
@@ -67,7 +75,8 @@ export SONAR_HOST_URL=https://sonar1.etendo.cloud SONAR_TOKEN=... GITHUB_TOKEN=.
 python3 collect.py --dry-run --verbose        # recolecta e imprime todas las cifras, sin tocar Datadog
 DD_API_KEY=... python3 collect.py             # envía las métricas
 DD_API_KEY=... DD_APP_KEY=... python3 collect.py --dashboard --monitors   # y además el dashboard y los monitores
-python3 -m unittest -v test_collect
+python3 new_issues.py --dry-run --verbose     # muestra los avisos, sin enviarlos ni guardar lo visto
+python3 -m unittest -v test_collect test_new_issues
 ```
 
 Solo usa la biblioteca estándar de Python (3.9 o superior). `DD_SITE` es `datadoghq.eu` por defecto.

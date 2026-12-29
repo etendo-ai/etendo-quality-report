@@ -29,7 +29,7 @@ jobs:
           python-version: '3.12'
 
       - name: Test
-        run: python -m unittest -v test_collect
+        run: python -m unittest -v test_collect test_new_issues
 
       - name: Collect and publish
         env:
@@ -51,3 +51,26 @@ jobs:
             echo "::warning::DD_APP_KEY no está configurado: se envían las métricas, pero no se actualizan el dashboard ni los monitores"
           fi
           python collect.py --out report.json "${flags[@]}"
+
+      - name: Restore the issues already seen
+        uses: actions/cache@v4
+        with:
+          path: issues-state.json
+          key: issues-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: issues-state-
+
+      - name: Tell the new issues
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_READ_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.ETENDOBOT_TOKEN }}
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
+          DD_SITE: ${{ vars.DD_SITE || 'datadoghq.eu' }}
+          DD_NOTIFY: ${{ secrets.DD_NOTIFY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          flags=()
+          if [ "$DRY_RUN" = "true" ]; then
+            flags+=(--dry-run)
+          fi
+          python new_issues.py "${flags[@]}"
