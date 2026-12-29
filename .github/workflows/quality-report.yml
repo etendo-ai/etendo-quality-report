@@ -67,6 +67,7 @@ jobs:
           DD_API_KEY: ${{ secrets.DD_API_KEY }}
           DD_SITE: ${{ vars.DD_SITE || 'datadoghq.eu' }}
           DD_NOTIFY: ${{ secrets.DD_NOTIFY }}
+          DD_NOTIFY_TEAM: ${{ secrets.DD_NOTIFY_TEAM }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           flags=()

@@ -83,7 +83,8 @@ def pull_request(github, repo, branch, path):
     pulls.sort(key=lambda p: (p['base']['ref'] != branch, p['merged_at']))
     if not pulls:
         return None
-    return {'number': pulls[0]['number'], 'author': pulls[0]['user']['login'], 'url': pulls[0]['html_url']}
+    return {'number': pulls[0]['number'], 'author': pulls[0]['user']['login'], 'url': pulls[0]['html_url'],
+            'committer': (commits[0].get('author') or {}).get('login')}
 
 
 def projects(github):
@@ -171,6 +172,41 @@ def event(kind, issues, notify=''):
             'tags': collect.BASE_TAGS + [collect.MANAGED_TAG, f'kind:new-issues-{kind}']}
 
 
+def parse_team(text):
+    """{GitHub user: {"mail": ..., "pm": ...}}, with the users in lower case. The pm is optional."""
+    if not (text or '').strip():
+        return {}
+    try:
+        return {login.lower(): {'mail': dev['mail'], 'pm': dev.get('pm')} for login, dev in json.loads(text).items()}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        # Without the cause: the log is public and it could show an address.
+        raise SystemExit('DD_NOTIFY_TEAM is not valid: {"github-user": {"mail": "...", "pm": "..."}}') from None
+
+
+def developer(issue, team):
+    """Who opened the pull request or, when it was a bot or someone out of the team, who wrote the commit."""
+    pr = issue['pr'] or {}
+    for login in (pr.get('author'), pr.get('committer')):
+        if login and login.lower() in team:
+            return team[login.lower()]
+    return None
+
+
+def deliveries(kind, issues, notify, team):
+    """[(issues, recipients)]: everything to DD_NOTIFY and, apart, to each developer and their PM only their own.
+
+    The weekly summary goes to the PMs, not to the developers."""
+    groups = {}
+    for issue in issues:
+        dev = developer(issue, team)
+        if dev:
+            mails = (dev['mail'], dev['pm']) if kind == 'daily' else (dev['pm'],)
+            target = ' '.join(f'@{mail}' for mail in dict.fromkeys(mails) if mail)
+            if target:
+                groups.setdefault(target, []).append(issue)
+    return [(issues, notify)] + [(own, target) for target, own in groups.items()]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--state', default='issues-state.json')
@@ -183,6 +219,7 @@ def main(argv=None):
     missing = [k for k in needed if not env.get(k)]
     if missing:
         raise SystemExit(f'Missing environment variables: {", ".join(missing)}')
+    team = parse_team(env.get('DD_NOTIFY_TEAM'))
     state = {}
     if os.path.exists(args.state):
         with open(args.state) as file:
@@ -194,15 +231,26 @@ def main(argv=None):
                                                  args.weekly or now.weekday() == 0, now)
     print(f'{len(daily)} nuevos para avisar, {len(weekly)} para el resumen semanal, '
           f'{len(next_state)} proyectos seguidos, {len(failed)} sin poder leer')
+    unsent = 0
     for kind, issues in (('daily', daily), ('weekly', weekly)):
         if not issues:
             continue
-        body = event(kind, issues, env.get('DD_NOTIFY', ''))
-        if args.verbose:
-            print(f'\n=== {body["title"]}\n{body["text"]}')
-        if not args.dry_run:
+        for number, (own, target) in enumerate(deliveries(kind, issues, env.get('DD_NOTIFY', ''), team)):
+            body = event(kind, own, target)
+            body['aggregation_key'] += f'-{number}'
+            if args.verbose:
+                print(f'\n=== {body["title"]}\n{body["text"]}')
+            if args.dry_run:
+                continue
             site = env.get('DD_SITE', 'datadoghq.eu')
-            collect.http('POST', f'https://api.{site}/api/v1/events', {'DD-API-KEY': env['DD_API_KEY']}, body)
+            try:
+                collect.http('POST', f'https://api.{site}/api/v1/events', {'DD-API-KEY': env['DD_API_KEY']}, body)
+            except (collect.HttpError, OSError):
+                if number == 0:
+                    raise  # Nobody was told: keep the state so that the next run tries again
+                unsent += 1
+    if unsent:
+        print(f'::warning::{unsent} avisos personales no se pudieron enviar; el aviso general sí salió')
     if not args.dry_run:
         with open(args.state, 'w') as file:
             json.dump(next_state, file)

@@ -89,6 +89,7 @@ El workflow `.github/workflows/quality-report.yml` corre todos los días a las 0
 - `DD_API_KEY`: para enviar las métricas.
 - `DD_APP_KEY` (opcional, con `dashboards_write` y `monitors_write`): si no está, se envían las métricas pero no se actualizan el dashboard ni los monitores.
 - `DD_NOTIFY` (opcional): a quién avisan los monitores, por ejemplo `@slack-canal` o `@` y un mail. Es un secreto del repo y no una variable porque el log es público y mostraría el valor.
+- `DD_NOTIFY_TEAM` (opcional): a qué dev y a qué PM avisar según quién hizo el PR probable, en JSON: `{"usuario-de-github": {"mail": "dev@ejemplo.com", "pm": "pm@ejemplo.com"}}` (`pm` se puede omitir). `DD_NOTIFY` recibe siempre todos los issues; además cada dev y su PM reciben solo los suyos, y el resumen semanal va al PM y no al dev. Si el PR es de un bot se usa quien escribió el commit, y si tampoco está en la lista solo avisa a `DD_NOTIFY`. También es un secreto, por lo mismo.
 
 Variable opcional: `DD_SITE` (por defecto `datadoghq.eu`).
 
