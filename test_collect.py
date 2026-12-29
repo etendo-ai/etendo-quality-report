@@ -183,8 +183,8 @@ class FreshnessTest(unittest.TestCase):
 class MonitorTest(unittest.TestCase):
     def test_monitors_are_tagged_and_notify(self):
         definitions = collect.monitors('@slack-qa')
-        self.assertEqual(len(definitions), 8)
-        self.assertEqual(len({d['name'] for d in definitions}), 8)
+        self.assertEqual(len(definitions), 5)
+        self.assertEqual(len({d['name'] for d in definitions}), 5)
         for d in definitions:
             self.assertIn(collect.MANAGED_TAG, d['tags'])
             self.assertTrue(d['message'].endswith('@slack-qa'))

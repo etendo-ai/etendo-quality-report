@@ -456,12 +456,6 @@ def monitors(notify=''):
                             'require_full_window': False, 'renotify_interval': 0}}
 
     return [
-        increase('Nuevos blockers en un módulo', 'blocker_violations', 'blocker(s)',
-                 'Revisar en Sonar los issues de severidad Blocker que entraron.'),
-        increase('Nuevos críticos en un módulo', 'critical_violations', 'issue(s) crítico(s)',
-                 'Revisar en Sonar los issues de severidad Critical que entraron.'),
-        increase('Nuevos hotspots de seguridad en un módulo', 'security_hotspots', 'hotspot(s) de seguridad',
-                 'Revisar los Security Hotspots del proyecto en Sonar.'),
         increase('Quality gate pasó a rojo', 'quality_gate_failed', 'quality gate en rojo (antes OK)',
                  'Ver en Sonar qué condición del quality gate falla.'),
         {**common, 'name': f'[Calidad] Cobertura de un módulo bajó más de {COVERAGE_DROP_POINTS} puntos',
