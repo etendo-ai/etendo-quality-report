@@ -1,5 +1,8 @@
 import datetime
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 import collect
 import new_issues
@@ -75,10 +78,10 @@ class NewIssuesTest(unittest.TestCase):
 
     def test_message_has_the_pull_request_of_the_branch(self):
         daily = run([issue('b')], run([], {})[2])[0]
-        body = new_issues.event('daily', daily, '@qa')
-        self.assertIn('[#5](https://gh/pr) de dev', body['text'])
-        self.assertIn('A.java:7', body['text'])
-        self.assertIn('@qa', body['text'])
+        body = new_issues.event('daily', daily, '@qa')['data']['attributes']
+        self.assertIn('[#5](https://gh/pr) de dev', body['message'])
+        self.assertIn('A.java:7', body['message'])
+        self.assertIn('@qa', body['message'])
         self.assertEqual(body['title'], '[Calidad] 1 issue nuevo en Sonar (1 módulo)')
 
     def test_long_lists_are_cut(self):
@@ -119,6 +122,63 @@ class NewIssuesTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as error:
                 new_issues.parse_team(text)
             self.assertNotIn('secret', str(error.exception))
+
+    NEWS = [{**issue('a'), 'label': 'M', 'branch': 'develop', 'url': 'https://sonar/a', 'pr': None}]
+
+    def test_event_follows_the_v2_format(self):
+        body = new_issues.event('daily', self.NEWS, '@qa', 1, NOW)
+        self.assertEqual(body['data']['type'], 'event')
+        attributes = body['data']['attributes']
+        self.assertEqual((attributes['category'], attributes['attributes']['status']), ('alert', 'warn'))
+        self.assertEqual(attributes['aggregation_key'], 'etendo-quality-daily-20261229000000-1')
+
+    def main(self, http):
+        """Runs main with a new issue; returns (URLs called, bodies, whether the state was saved)."""
+        env = {'SONAR_HOST_URL': 'https://s', 'SONAR_TOKEN': 't', 'GITHUB_TOKEN': 't', 'DD_API_KEY': 'k',
+               'DD_NOTIFY': '@qa'}
+        calls = []
+
+        def fake(method, url, headers=None, body=None, timeout=60):
+            calls.append((url, body))
+            return http(url)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(collect, 'http', fake), mock.patch('builtins.print'), \
+                mock.patch.object(new_issues, 'projects', return_value=[]), \
+                mock.patch.object(new_issues, 'find_new', return_value=(self.NEWS, [], {'m': {}}, [])):
+            state = os.path.join(folder, 'state.json')
+            try:
+                new_issues.main(['--state', state])
+                error = None
+            except collect.HttpError as caught:
+                error = caught
+            return calls, error, os.path.exists(state)
+
+    def test_a_sent_notice_saves_the_state(self):
+        calls, error, saved = self.main(lambda url: '')
+        self.assertEqual([url for url, _ in calls], ['https://event-management-intake.datadoghq.eu/api/v2/events',
+                                                     'https://api.datadoghq.eu/api/v2/series'])
+        self.assertEqual(calls[1][1]['series'][0]['points'][0]['value'], 0)
+        self.assertTrue(saved and error is None)
+
+    def test_a_rejected_notice_is_retried_and_feeds_the_monitor(self):
+        def reject_events(url):
+            if url.endswith('/events'):
+                raise collect.HttpError(403, url)
+            return ''
+        calls, error, saved = self.main(reject_events)
+        self.assertEqual(error.status, 403)
+        self.assertFalse(saved)
+        series = calls[-1][1]['series'][0]
+        self.assertEqual((series['metric'], series['points'][0]['value']), (collect.ALERTS_FAILED_METRIC, 1))
+
+    def test_without_the_metric_a_sent_notice_is_not_repeated(self):
+        def reject_series(url):
+            if url.endswith('/series'):
+                raise collect.HttpError(500, url)
+            return ''
+        _, error, saved = self.main(reject_series)
+        self.assertTrue(saved and error is None)
 
 
 if __name__ == '__main__':
