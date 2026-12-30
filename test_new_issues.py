@@ -12,7 +12,7 @@ PROJECT = {'module': 'm', 'repo': 'o/m', 'label': 'M', 'branch': 'develop'}
 
 
 def issue(key, severity='CRITICAL', kind='CODE_SMELL', path='src/A.java'):
-    return {'key': key, 'severity': severity, 'type': kind, 'message': f'msg {key}', 'path': path, 'line': 7}
+    return {'key': key, 'rule': 'java:S1', 'severity': severity, 'type': kind, 'message': f'msg {key}', 'path': path, 'line': 7}
 
 
 class FakeGitHub:
@@ -27,8 +27,13 @@ class FakeGitHub:
 
 
 class FakeSonar:
-    def __init__(self, issues, fail=False):
-        self.issues, self.fail = issues, fail
+    def __init__(self, issues, fail=False, closed=()):
+        self.issues, self.fail, self.closed_messages = issues, fail, closed
+
+    def closed(self, *_):
+        if self.closed_messages is None:
+            raise collect.HttpError(500, 'x')
+        return list(self.closed_messages)
 
     def recent(self, key, branch, since):
         if self.fail:
@@ -39,8 +44,9 @@ class FakeSonar:
         return f'https://sonar/{i["key"]}'
 
 
-def run(issues, state, weekly=False, fail=False):
-    return new_issues.find_new(FakeGitHub(), FakeSonar(issues, fail), [PROJECT], state, weekly, NOW)
+def run(issues, state, weekly=False, fail=False, closed=()):
+    with mock.patch('builtins.print'):
+        return new_issues.find_new(FakeGitHub(), FakeSonar(issues, fail, closed), [PROJECT], state, weekly, NOW)
 
 
 class NewIssuesTest(unittest.TestCase):
@@ -58,6 +64,30 @@ class NewIssuesTest(unittest.TestCase):
         state = run([issue('a')], {})[2]
         state = run([issue('a'), issue('b')], state)[2]
         self.assertEqual(run([issue('a'), issue('b')], state)[0], [])
+
+    def test_a_moved_issue_is_not_told_nor_later(self):
+        state = run([], {})[2]
+        daily, _, state, _ = run([issue('b')], state, closed=['msg b'])
+        self.assertEqual(daily, [])
+        self.assertEqual(run([issue('b')], state)[0], [])
+
+    def test_a_closed_issue_explains_only_one_new(self):
+        same = [{**issue(k), 'message': 'same'} for k in ('a', 'b')]
+        self.assertEqual(len(run(same, run([], {})[2], closed=['same'])[0]), 1)
+
+    def test_a_moved_issue_that_got_worse_is_told(self):
+        self.assertEqual(len(run([issue('b')], run([], {})[2], closed=['other message'])[0]), 1)
+
+    def test_when_the_closed_ones_cannot_be_read_it_is_told(self):
+        self.assertEqual(len(run([issue('b')], run([], {})[2], closed=None)[0]), 1)
+
+    def test_only_recently_closed_issues_count(self):
+        sonar = new_issues.SonarIssues('https://s', 't')
+        closed = [{'message': 'old', 'closeDate': '2026-12-01T00:00:00+0000'},
+                  {'message': 'recent', 'closeDate': '2026-12-28T00:00:00+0000'}]
+        with mock.patch.object(sonar, 'pages', return_value=closed):
+            self.assertEqual(sonar.closed('pk', 'develop', 'java:S1', 'A.java', NOW - datetime.timedelta(days=3)),
+                             ['recent'])
 
     def test_majors_wait_for_the_weekly_summary(self):
         state = run([], {})[2]

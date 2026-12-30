@@ -18,6 +18,7 @@ DAILY_SEVERITIES = ('BLOCKER', 'CRITICAL')
 DAILY_TYPES = ('BUG', 'VULNERABILITY')
 WATCHED_BRANCH = 'develop'
 WINDOW_DAYS = 30
+MOVED_DAYS = {'daily': 3, 'weekly': 8}  # How far back a closed issue can explain a new one
 MAX_TEXT = 3800  # Datadog cuts an event at 4000 characters
 READERS = 5
 SEVERITY_ORDER = ['HOTSPOT', 'BLOCKER', 'CRITICAL', 'MAJOR', 'MINOR', 'INFO']
@@ -53,7 +54,7 @@ class SonarIssues(collect.Sonar):
                 q['branch'] = branch
         issues = self.pages('/api/issues/search', 'issues', query) + \
             self.pages('/api/issues/search', 'issues', minor_bugs)
-        found = [{'key': i['key'], 'severity': i['severity'], 'type': i['type'], 'message': i['message'],
+        found = [{'key': i['key'], 'rule': i['rule'], 'severity': i['severity'], 'type': i['type'], 'message': i['message'],
                   'path': i['component'].split(':', 1)[-1], 'line': i.get('line')} for i in issues]
         for h in self.pages('/api/hotspots/search', 'hotspots', hotspots):
             if collect.parse_time(h['creationDate']) >= since:
@@ -61,6 +62,14 @@ class SonarIssues(collect.Sonar):
                               'message': h['message'], 'path': h['component'].split(':', 1)[-1],
                               'line': h.get('line')})
         return found
+
+    def closed(self, key, branch, rule, path, since):
+        """The messages of the issues of a rule closed in a file since a date."""
+        query = {'componentKeys': key, 'rules': rule, 'files': path, 'resolutions': 'FIXED', 'statuses': 'CLOSED'}
+        if branch:
+            query['branch'] = branch
+        return [i['message'] for i in self.pages('/api/issues/search', 'issues', query)
+                if i.get('closeDate') and collect.parse_time(i['closeDate']) >= since]
 
     def link(self, project, branch, issue):
         query = {'id': project}
@@ -106,6 +115,28 @@ def read(github, sonar, project, since):
         return '', None
 
 
+def drop_moved(sonar, issues, since):
+    """Leaves out old issues with a new key: renaming or moving code closes the issue and opens the same one.
+
+    Each closed issue explains only one new issue, so a real increase is still told."""
+    closed, kept = {}, []
+    for issue in issues:
+        if not issue.get('rule'):  # Hotspots
+            kept.append(issue)
+            continue
+        place = (issue['project'], issue['branch'], issue['rule'], issue['path'])
+        if place not in closed:
+            try:
+                closed[place] = sonar.closed(*place, since)
+            except (collect.HttpError, OSError):
+                closed[place] = []  # In doubt, tell it
+        if issue['message'] in closed[place]:
+            closed[place].remove(issue['message'])
+        else:
+            kept.append(issue)
+    return kept
+
+
 def find_new(github, sonar, watched, state, weekly, now):
     """Returns the new issues and the next state. The state of a project that cannot be read is kept as it was."""
     since = now - datetime.timedelta(days=WINDOW_DAYS)
@@ -133,6 +164,10 @@ def find_new(github, sonar, watched, state, weekly, now):
             weekly_news += [{**entry, **i} for i in issues if not is_daily(i) and prints[i['key']] not in told]
         next_state[slot] = {'daily': sorted(prints.values()),
                             'weekly': sorted(prints.values()) if weekly else seen['weekly']}
+    found = len(daily_news) + len(weekly_news)
+    daily_news = drop_moved(sonar, daily_news, now - datetime.timedelta(days=MOVED_DAYS['daily']))
+    weekly_news = drop_moved(sonar, weekly_news, now - datetime.timedelta(days=MOVED_DAYS['weekly']))
+    print(f'{found - len(daily_news) - len(weekly_news)} viejos movidos o renombrados, sin avisar')
     pulls = {}
     for issue in daily_news + weekly_news:
         issue['url'] = sonar.link(issue['project'], issue['branch'], issue)

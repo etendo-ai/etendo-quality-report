@@ -65,6 +65,8 @@ Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
 Cada issue trae el link a Sonar y el último PR que tocó el archivo. Es el PR probable: Sonar atribuye el issue a quien escribió la línea, que puede ser vieja. La primera corrida de cada proyecto solo toma la base y no avisa nada. Solo mira issues de los últimos 30 días.
 
+No avisa los issues viejos que solo cambiaron de lugar: al renombrar o mover código, Sonar cierra el issue y abre otro igual. Se descarta un issue nuevo si en el mismo archivo se cerró hace poco otro con la misma regla y el mismo mensaje (3 días para el aviso diario, 8 para el semanal). Cada issue cerrado descarta uno solo, y si el mensaje cambió (por ejemplo, subió la complejidad) se avisa igual.
+
 Como el reporte corre una vez por día, el aviso llega al día siguiente del análisis. Para enterarse en el momento de cada análisis, cada persona puede activar en Sonar (My Account → Notifications) los avisos de issues nuevos, hotspots nuevos y cambios del quality gate de sus proyectos.
 
 `DD_NOTIFY` (por ejemplo `@slack-canal` o un mail) se agrega al mensaje de todos para que avisen a alguien.
