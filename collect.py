@@ -41,6 +41,7 @@ CI_ONLY_NAMES = ('Jenkinsfile', 'jenkinsExtraModules.txt', 'jenkinsExtraModulesB
 CQ_DROP_POINTS = 5
 COVERAGE_DROP_POINTS = 2
 PREFIX = 'etendo.quality'
+ALERTS_FAILED_METRIC = f'{PREFIX}.alerts_failed'
 BASE_TAGS = ['product:etendo', 'source:sonar']
 DASHBOARD_TITLE = 'Etendo — Calidad de código (Sonar)'
 MANAGED_TAG = 'managed-by:etendo-quality-report'
@@ -483,6 +484,12 @@ def monitors(notify=''):
          'message': ('El workflow Quality report (etendo-ai/etendo-quality-report) no publicó métricas en las últimas 48 h o no midió ningún '
                      'módulo: el dashboard de calidad está desactualizado.' + footer),
          'options': {'thresholds': {'critical': 1}, 'notify_no_data': True, 'no_data_timeframe': 2880,
+                     'require_full_window': False, 'renotify_interval': 0}},
+        {**common, 'name': '[Calidad] No se pudieron enviar los avisos de issues nuevos', 'type': 'query alert',
+         'query': f'max(last_1d):max:{ALERTS_FAILED_METRIC}{{product:etendo}} > 0',
+         'message': ('Falló el paso de avisos del workflow Quality report (etendo-ai/etendo-quality-report): puede haber '
+                     'issues nuevos en Sonar sin avisar. Ver el log de la última corrida en GitHub Actions.' + footer),
+         'options': {'thresholds': {'critical': 0}, 'notify_no_data': False,
                      'require_full_window': False, 'renotify_interval': 0}},
     ]
 

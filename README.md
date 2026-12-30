@@ -47,17 +47,18 @@ Todas llevan las etiquetas `product:etendo` y `source:sonar`.
 
 ## Monitores en Datadog
 
-`--monitors` crea o actualiza cinco monitores, todos con la etiqueta `managed-by:etendo-quality-report`. Cada uno avisa por módulo y rama, y los que comparan con el día anterior solo avisan cuando el número cambia, no mientras sigue mal:
+`--monitors` crea o actualiza seis monitores, todos con la etiqueta `managed-by:etendo-quality-report`. Cada uno avisa por módulo y rama, y los que comparan con el día anterior solo avisan cuando el número cambia, no mientras sigue mal:
 
 - **[Calidad] Quality gate pasó a rojo**: estaba OK el día anterior.
 - **[Calidad] Cobertura de un módulo bajó más de 2 puntos**: compara con el día anterior.
 - **[Calidad] CQ de un módulo cayó más de 5 puntos**: compara con el día anterior.
 - **[Calidad] Commits sin analizar en Sonar**: el último commit con código es más de 2 días más nuevo que el último análisis. Significa que el pipeline del módulo no analiza o que sube a otro Sonar.
 - **[Calidad] El reporte de calidad dejó de publicar**: el job no publicó en 48 h o no midió ningún módulo.
+- **[Calidad] No se pudieron enviar los avisos de issues nuevos**: falló `new_issues.py` (métrica `etendo.quality.alerts_failed`). Los issues sin avisar se reintentan en la corrida siguiente.
 
 ## Avisos de issues nuevos
 
-`new_issues.py` compara issue por issue contra los que ya vio (guarda solo hashes, en la caché de Actions) y manda un evento a Datadog, dirigido a `DD_NOTIFY`, solo si entró algo:
+`new_issues.py` compara issue por issue contra los que ya vio (guarda solo hashes, en la caché de Actions) y manda un evento a Datadog (API de eventos v2), dirigido a `DD_NOTIFY`, solo si entró algo:
 
 - **cada día**: Blocker, Critical, bugs, vulnerabilidades y hotspots nuevos en develop (Go, Schema Forge, SF Core y Etendo Core) o en la rama de cada módulo extra;
 - **los lunes**: los demás Major nuevos de la semana.

@@ -162,14 +162,38 @@ def message(issues, notify=''):
     return f'%%% \n{text}\n %%%'
 
 
-def event(kind, issues, notify=''):
+def event(kind, issues, notify='', number=0, now=None):
+    """The body for the v2 events API. The key has the date: Datadog merges the alerts that share one."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     modules = len({i['label'] for i in issues})
     noun = 'issue nuevo' if len(issues) == 1 else 'issues nuevos'
     title = {'daily': f'[Calidad] {len(issues)} {noun} en Sonar',
              'weekly': f'[Calidad] Resumen semanal: {len(issues)} {noun} Major'}[kind]
-    return {'title': f'{title} ({modules} {"módulo" if modules == 1 else "módulos"})', 'text': message(issues, notify),
-            'alert_type': 'warning' if kind == 'daily' else 'info', 'aggregation_key': f'etendo-quality-{kind}',
-            'tags': collect.BASE_TAGS + [collect.MANAGED_TAG, f'kind:new-issues-{kind}']}
+    return {'data': {'type': 'event', 'attributes': {
+        'title': f'{title} ({modules} {"módulo" if modules == 1 else "módulos"})',
+        'message': message(issues, notify),
+        'category': 'alert', 'integration_id': 'custom-events',
+        'attributes': {'status': 'warn', 'priority': '3' if kind == 'daily' else '5'},
+        'aggregation_key': f'etendo-quality-{kind}-{now:%Y%m%d%H%M%S}-{number}',
+        'tags': collect.BASE_TAGS + [collect.MANAGED_TAG, f'kind:new-issues-{kind}']}}}
+
+
+def send(site, api_key, body):
+    collect.http('POST', f'https://event-management-intake.{site}/api/v2/events', {'DD-API-KEY': api_key}, body)
+
+
+def report_result(env, failed):
+    """Feeds the monitor that tells when these notices cannot be sent."""
+    if not env.get('DD_API_KEY'):
+        return
+    # Never raises: a failed run does not save the state and would tell the same issues again.
+    timestamp = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+    series = [{'metric': collect.ALERTS_FAILED_METRIC, 'type': collect.GAUGE, 'tags': collect.BASE_TAGS,
+               'points': [{'timestamp': timestamp, 'value': int(failed)}]}]
+    try:
+        collect.Datadog(env.get('DD_SITE') or 'datadoghq.eu', env['DD_API_KEY']).send(series)
+    except (collect.HttpError, OSError) as error:
+        print(f'::warning::No se pudo registrar en Datadog el resultado de los avisos: {type(error).__name__}')
 
 
 def parse_team(text):
@@ -215,6 +239,18 @@ def main(argv=None):
     parser.add_argument('--verbose', action='store_true', help='Print the messages (keep it out of public logs)')
     args = parser.parse_args(argv)
     env = os.environ
+    try:
+        result = run(args, env)
+    except (Exception, SystemExit):
+        if not args.dry_run:
+            report_result(env, failed=True)
+        raise
+    if not args.dry_run:
+        report_result(env, failed=False)
+    return result
+
+
+def run(args, env):
     needed = ['SONAR_HOST_URL', 'SONAR_TOKEN', 'GITHUB_TOKEN'] + ([] if args.dry_run else ['DD_API_KEY'])
     missing = [k for k in needed if not env.get(k)]
     if missing:
@@ -236,15 +272,13 @@ def main(argv=None):
         if not issues:
             continue
         for number, (own, target) in enumerate(deliveries(kind, issues, env.get('DD_NOTIFY', ''), team)):
-            body = event(kind, own, target)
-            body['aggregation_key'] += f'-{number}'
+            body = event(kind, own, target, number, now)
             if args.verbose:
-                print(f'\n=== {body["title"]}\n{body["text"]}')
+                print(f'\n=== {body["data"]["attributes"]["title"]}\n{body["data"]["attributes"]["message"]}')
             if args.dry_run:
                 continue
-            site = env.get('DD_SITE', 'datadoghq.eu')
             try:
-                collect.http('POST', f'https://api.{site}/api/v1/events', {'DD-API-KEY': env['DD_API_KEY']}, body)
+                send(env.get('DD_SITE') or 'datadoghq.eu', env['DD_API_KEY'], body)
             except (collect.HttpError, OSError):
                 if number == 0:
                     raise  # Nobody was told: keep the state so that the next run tries again
