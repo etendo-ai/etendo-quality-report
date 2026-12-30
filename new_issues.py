@@ -68,7 +68,8 @@ class SonarIssues(collect.Sonar):
             query['branch'] = branch
         if issue['severity'] == 'HOTSPOT':
             return f'{self.host}/security_hotspots?{urllib.parse.urlencode({**query, "hotspots": issue["key"]})}'
-        return f'{self.host}/project/issues?{urllib.parse.urlencode({**query, "open": issue["key"]})}'
+        # "open" alone shows an empty page in big projects: "issues" makes Sonar look for only this one.
+        return f'{self.host}/project/issues?{urllib.parse.urlencode({**query, "issues": issue["key"], "open": issue["key"]})}'
 
 
 def pull_request(github, repo, branch, path):

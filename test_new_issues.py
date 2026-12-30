@@ -125,6 +125,10 @@ class NewIssuesTest(unittest.TestCase):
 
     NEWS = [{**issue('a'), 'label': 'M', 'branch': 'develop', 'url': 'https://sonar/a', 'pr': None}]
 
+    def test_the_link_filters_by_the_issue(self):
+        link = new_issues.SonarIssues('https://s', 't').link('pk', 'develop', issue('a'))
+        self.assertEqual(link, 'https://s/project/issues?id=pk&branch=develop&issues=a&open=a')
+
     def test_event_follows_the_v2_format(self):
         body = new_issues.event('daily', self.NEWS, '@qa', 1, NOW)
         self.assertEqual(body['data']['type'], 'event')
